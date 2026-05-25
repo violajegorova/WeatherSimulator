@@ -1,0 +1,5 @@
+1. Tika pārveidots fails models.py, sadalot tās funkciju prepare_dataframe(...) divās palīgfunkcijas: viena nolasa .csv failu un tā arī pārbauda tukšu failu, savukārt otrā pārvērš noteikto kolonnu par datetime.. Tāpat, ņemot vērā izmaiņas šajā failā tika precizēts fails tests.py, lai testi pārbaudītu palīgfunkcijas.
+
+2. Sākotnējā funkcijā bija iekļautas vairākas atbildības, līdz ar to kods bija grūtāk uztverams un salasāms. Tas arī apgrūtināja testu veikšanu. 
+
+3. Sadalot kodu uz mazām un konkrētākām funkcijām tiek uzlabota koda lasāmība, atkļūdošana un izmantošana.

@@ -1,0 +1,9 @@
+
+1. Tika ievietota kļūda failā models.py funkcijā compute_average, rindā return float(value) pieliekot + 1
+
+2. Kļūda tika atrasta palaižot testus. Viens no testiem izmeta kļūdu pie testa "test_city_filter_and_average_calculation", norādot, ka tika gaidīts vidējais aprēķins, bet aprēķins bija pa 1 ciparu lielāks.
+
+3. Rindā return float(value) noņēmu + 1
+
+4. Aritmētiskās kļūdas loģikas failos var izjaukt testu pareizību. Testi palīdz savlaicīgi identificēt kļūdas un vēlāk tos novērst, jo tie parāda kur tieši ir konstatēta kļūda.
+

@@ -1,0 +1,5 @@
+1. Ņemot vērā, ka legacy code ir arī vecs kods, kuru ir grūti saprast vai mainīts, tad uzskatu, ka 1. uzdevuma ietvaros tas bija fails app.py ar visām tajā ietvertajām funkcijām.
+
+2. Vienā failā bija samestas kopā visas programmas funkcijas, līdz ar to bija grūti saprast kur atradās datu klases, kā tiek iegūti dati un kā tiek sagatavoti grafiki, kura funkcija atbild par lietotāja saskarni un programmas palaišanu.
+
+3. 2. uzdevuma ietvaros 1. punktā minētais fails tika sadalīts vairākos failos, kur katram jau bija paredzēta noteiktā atbildība, līdz ar to kods arī palika vieglāk uztverams, kā arī turpmāk būs vieglāk veikt atkļūdošanu un izmantošanu. 

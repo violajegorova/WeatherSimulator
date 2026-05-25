@@ -1,0 +1,36 @@
+1. Laikapstākļu datu serviss
+Ko dara
+- Iegūst datus no Open-Meteo API.
+- Validē ievades parametrus (city/latitude/longitude/date range).
+- Normalizē datus vienota formātā (time, temperature, humidity, wind_speed).
+- Taisa cache atbildes, lai samazinātu API pieprasījumu skaitu.
+
+2. Grafiku serviss
+Ko dara
+- Saņem laikapstākļu datus no Laikapstākļu datu servisa vai no Lietotāja interfeisa.
+- Piemēro grafiku stratēģiju (temperature/humidity/wind).
+- Sagatavo grafiku reprezentāciju:
+  a) vai nu gatavu attēlu (PNG/SVG),
+  b) vai JSON konfigurāciju frontend bibliotēkai.
+
+3. Lietotāja izvēlu glabāšanas serviss
+Ko dara
+- Glabā lietotāja iestatījumus:
+  - noklusējuma pilsēta,
+  - izvēlētais datu tips,
+  - laika periods,
+  - Lietotāja interfeisa preferences (piem., valoda).
+- Nodrošina lietotāja preferences.
+
+4. Lietotāja saskarnes serviss
+Ko dara
+- Rada web interfeisu (piem., Streamlit/Web frontend).
+- Prasa datus no Laikapstākļu datu servisa.
+- Prasa grafika sagatavošanu no Grafiku servisa.
+- Nolasa/saglabā preferenču datus no Lietotāja izvēlu glabāšanas servisa.
+- Savieno visu lietotajam vienota skatījuma.
+
+5. Saziņa starp servisiem
+- Lietotāja interfeisa serviss -> Laikapstākļu datu serviss: pieprasa laikapstākļu datus.
+- Lietotāja interfeisa serviss -> Grafiku serviss: nosuta datus + metrikas tipu, saņem grafiku.
+- Lietotāja interfeisa serviss -> Lietotāja izvēlu glabāšanas serviss: nolasa/saglabā lietotāja izvēles.
