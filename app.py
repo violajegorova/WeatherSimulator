@@ -1,10 +1,18 @@
 from pathlib import Path
 
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 from api_client import WeatherDataClient
+from chart_strategy import create_metric_chart
+from models import (
+    WeatherDataSeries,
+    build_available_metrics,
+    compute_average,
+    detect_columns,
+    filter_by_city_and_metric,
+    prepare_dataframe,
+)
 
 
 DATA_FILE = Path(__file__).with_name("weather_data.csv")
@@ -16,73 +24,6 @@ LIVE_LOCATIONS: dict[str, tuple[float, float]] = {
     "Oslo": (59.9139, 10.7522),
     "Rome": (41.9028, 12.4964),
 }
-
-
-class WeatherDataSeries:
-    def __init__(self, column_name: str, display_name: str) -> None:
-        self.column_name = column_name
-        self.display_name = display_name
-
-    def get_values(self, df: pd.DataFrame) -> pd.Series:
-        return pd.to_numeric(df[self.column_name], errors="coerce")
-
-    def axis_label(self) -> str:
-        return self.display_name
-
-    def line_style(self) -> dict[str, str | float]:
-        return {"marker": "o", "linewidth": 2}
-
-    def format_average(self, average: float) -> str:
-        return f"{average:.2f}"
-
-
-class TemperatureSeries(WeatherDataSeries):
-    def axis_label(self) -> str:
-        return "Temperature (C)"
-
-
-class HumiditySeries(WeatherDataSeries):
-    def axis_label(self) -> str:
-        return "Humidity (%)"
-
-
-class WindSpeedSeries(WeatherDataSeries):
-    def axis_label(self) -> str:
-        return "Wind speed (m/s)"
-
-
-def find_column(df: pd.DataFrame, candidates: list[str]) -> str | None:
-    normalized = {c.lower().strip(): c for c in df.columns}
-    for candidate in candidates:
-        key = candidate.lower().strip()
-        if key in normalized:
-            return normalized[key]
-    return None
-
-
-def prepare_dataframe(csv_path: Path) -> tuple[pd.DataFrame | None, str | None]:
-    if not csv_path.exists():
-        return None, f"CSV file was not found: {csv_path.name}"
-
-    try:
-        # Auto-detect delimiter (comma, tab, semicolon) used by the input file.
-        df = pd.read_csv(csv_path, sep=None, engine="python")
-    except Exception as exc:
-        return None, f"Failed to read CSV: {exc}"
-
-    if df.empty:
-        return None, (
-            "CSV file is empty. Add weather rows and these columns: "
-            "city, temperature, humidity, wind_speed."
-        )
-
-    time_col = find_column(df, ["date", "datetime", "timestamp", "time", "datums", "laiks"])
-    if time_col is not None:
-        df[time_col] = pd.to_datetime(df[time_col], errors="coerce")
-
-    return df, None
-
-
 def main() -> None:
     st.set_page_config(page_title="Weather Simulator", page_icon="🌤", layout="wide")
     st.title("Weather Simulator")
@@ -126,44 +67,15 @@ def main() -> None:
 
     assert df is not None
 
-    city_col = find_column(df, ["city", "pilsēta", "pilseta"])
-    temperature_col = find_column(
-        df,
-        [
-            "temperature",
-            "temp",
-            "temperatura",
-            "temperatura_c",
-            "temperature_2m (°c)",
-            "temperature_2m",
-        ],
-    )
-    humidity_col = find_column(df, ["humidity", "mitrums", "relative_humidity_2m (%)", "relative_humidity_2m"])
-    wind_col = find_column(
-        df,
-        [
-            "wind_speed",
-            "wind speed",
-            "windspeed",
-            "veja_atrums",
-            "veja atrums",
-            "wind_speed_10m (m/s)",
-            "wind_speed_10m",
-        ],
-    )
-    time_col = find_column(df, ["date", "datetime", "timestamp", "time", "datums", "laiks"])
+    columns = detect_columns(df)
+    city_col = columns.city_col
+    time_col = columns.time_col
 
     if city_col is None:
         st.error("City column is missing. Expected: city (or pilsēta/pilseta).")
         return
 
-    available_metrics: dict[str, WeatherDataSeries] = {}
-    if temperature_col is not None:
-        available_metrics["Temperature"] = TemperatureSeries(temperature_col, "Temperature")
-    if humidity_col is not None:
-        available_metrics["Humidity"] = HumiditySeries(humidity_col, "Humidity")
-    if wind_col is not None:
-        available_metrics["Wind speed"] = WindSpeedSeries(wind_col, "Wind speed")
+    available_metrics: dict[str, WeatherDataSeries] = build_available_metrics(columns)
 
     if not available_metrics:
         st.error(
@@ -186,9 +98,7 @@ def main() -> None:
     selected_series = available_metrics[selected_metric_name]
     metric_col = selected_series.column_name
 
-    filtered = df[df[city_col].astype(str) == selected_city].copy()
-    filtered[metric_col] = selected_series.get_values(filtered)
-    filtered = filtered.dropna(subset=[metric_col]).copy()
+    filtered = filter_by_city_and_metric(df, city_col, selected_city, selected_series)
 
     if filtered.empty:
         st.warning("No valid values for this city and data type.")
@@ -216,15 +126,10 @@ def main() -> None:
                 st.warning("No data in the selected period.")
                 return
 
-    if time_col is not None and filtered[time_col].notna().any():
-        filtered = filtered.sort_values(time_col)
-        x_values = filtered[time_col]
-        x_label = time_col
-    else:
-        x_values = filtered.index
-        x_label = "Record index"
-
-    avg_value = filtered[metric_col].mean()
+    avg_value = compute_average(filtered, selected_series)
+    if avg_value is None:
+        st.warning("No valid numeric values to calculate average.")
+        return
 
     st.subheader(f"{selected_metric_name} in {selected_city}")
     st.metric(
@@ -232,14 +137,13 @@ def main() -> None:
         value=selected_series.format_average(float(avg_value)),
     )
 
-    fig, ax = plt.subplots(figsize=(10, 4))
-    # Polymorphism: each subclass can customize labels/styles through overridden methods.
-    ax.plot(x_values, filtered[metric_col], **selected_series.line_style())
-    ax.set_xlabel(x_label)
-    ax.set_ylabel(selected_series.axis_label())
-    ax.set_title(f"{selected_metric_name} trend for {selected_city}")
-    ax.grid(True, linestyle="--", alpha=0.4)
-    fig.autofmt_xdate()
+    fig = create_metric_chart(
+        filtered=filtered,
+        selected_series=selected_series,
+        selected_metric_name=selected_metric_name,
+        selected_city=selected_city,
+        time_col=time_col,
+    )
 
     st.pyplot(fig)
 

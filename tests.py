@@ -1,7 +1,9 @@
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 from matplotlib.figure import Figure
+import pytest
 
 import api_client
 from api_client import WeatherDataClient
@@ -22,6 +24,54 @@ from models import (
     find_column,
     prepare_dataframe,
 )
+
+
+class MockResponse:
+    def __init__(self, payload: dict[str, Any], should_raise: bool = False) -> None:
+        self.payload = payload
+        self.should_raise = should_raise
+
+    def raise_for_status(self) -> None:
+        if self.should_raise:
+            raise api_client.requests.RequestException("mocked request failure")
+
+    def json(self) -> dict[str, Any]:
+        return self.payload
+
+
+@pytest.fixture
+def sample_hourly_payload() -> dict[str, Any]:
+    return {
+        "hourly": {
+            "time": ["2026-05-25T00:00", "2026-05-25T01:00", "2026-05-25T02:00"],
+            "temperature_2m": [15.0, 16.0, 16.5],
+            "relative_humidity_2m": [60, 62, 58],
+            "wind_speed_10m": [4.2, 4.8, 5.1],
+        }
+    }
+
+
+@pytest.fixture
+def mock_requests_success(monkeypatch):
+    def _install(payload: dict[str, Any]):
+        monkeypatch.setattr(
+            api_client.requests,
+            "get",
+            lambda *args, **kwargs: MockResponse(payload=payload),
+        )
+
+    return _install
+
+
+@pytest.fixture
+def mock_requests_failure(monkeypatch):
+    def _install(message: str = "network down"):
+        def _raise(*args, **kwargs):
+            raise api_client.requests.RequestException(message)
+
+        monkeypatch.setattr(api_client.requests, "get", _raise)
+
+    return _install
 
 
 def test_object_is_created_correctly() -> None:
@@ -133,25 +183,17 @@ def test_chart_strategy_selection() -> None:
     assert isinstance(get_chart_strategy("Pressure"), DefaultChartStrategy)
 
 
-def test_weather_client_fetches_data(monkeypatch) -> None:
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict:
-            return {
-                "hourly": {
-                    "time": ["2026-05-25T00:00", "2026-05-25T01:00"],
-                    "temperature_2m": [15.0, 16.0],
-                    "relative_humidity_2m": [60, 62],
-                    "wind_speed_10m": [4.2, 4.8],
-                }
+def test_weather_client_fetches_data(mock_requests_success) -> None:
+    mock_requests_success(
+        {
+            "hourly": {
+                "time": ["2026-05-25T00:00", "2026-05-25T01:00"],
+                "temperature_2m": [15.0, 16.0],
+                "relative_humidity_2m": [60, 62],
+                "wind_speed_10m": [4.2, 4.8],
             }
-
-    def fake_get(*args, **kwargs):
-        return FakeResponse()
-
-    monkeypatch.setattr(api_client.requests, "get", fake_get)
+        }
+    )
 
     client = WeatherDataClient()
     df, error = client.fetch_weather(56.95, 24.1)
@@ -162,22 +204,8 @@ def test_weather_client_fetches_data(monkeypatch) -> None:
     assert len(df) == 2
 
 
-def test_open_meteo_data_processing_uses_sample_payload(monkeypatch) -> None:
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict:
-            return {
-                "hourly": {
-                    "time": ["2026-05-25T00:00", "2026-05-25T01:00", "2026-05-25T02:00"],
-                    "temperature_2m": [15.0, 16.0, 16.5],
-                    "relative_humidity_2m": [60, 62, 58],
-                    "wind_speed_10m": [4.2, 4.8, 5.1],
-                }
-            }
-
-    monkeypatch.setattr(api_client.requests, "get", lambda *args, **kwargs: FakeResponse())
+def test_open_meteo_data_processing_uses_sample_payload(mock_requests_success, sample_hourly_payload) -> None:
+    mock_requests_success(sample_hourly_payload)
 
     client = WeatherDataClient()
     df, error = client.fetch_weather(56.95, 24.1)
@@ -210,15 +238,8 @@ def test_invalid_chart_type_uses_default_strategy_and_still_renders() -> None:
     assert isinstance(get_chart_strategy("Unknown chart type"), DefaultChartStrategy)
 
 
-def test_open_meteo_missing_hourly_returns_error(monkeypatch) -> None:
-    class FakeResponse:
-        def raise_for_status(self) -> None:
-            return None
-
-        def json(self) -> dict:
-            return {"timezone": "auto"}
-
-    monkeypatch.setattr(api_client.requests, "get", lambda *args, **kwargs: FakeResponse())
+def test_open_meteo_missing_hourly_returns_error(mock_requests_success) -> None:
+    mock_requests_success({"timezone": "auto"})
 
     client = WeatherDataClient()
     df, error = client.fetch_weather(56.95, 24.1)
@@ -228,11 +249,8 @@ def test_open_meteo_missing_hourly_returns_error(monkeypatch) -> None:
     assert "hourly" in error.lower()
 
 
-def test_weather_client_returns_clear_error(monkeypatch) -> None:
-    def fake_get(*args, **kwargs):
-        raise api_client.requests.RequestException("network down")
-
-    monkeypatch.setattr(api_client.requests, "get", fake_get)
+def test_weather_client_returns_clear_error(mock_requests_failure) -> None:
+    mock_requests_failure("network down")
 
     client = WeatherDataClient()
     df, error = client.fetch_weather(56.95, 24.1)
